@@ -2,8 +2,6 @@ name: Refresh AED data and publish
 on:
   push:
     branches: [main]
-  schedule:
-    - cron: '27 20 * * *'
   workflow_dispatch:
 
 permissions:
@@ -20,16 +18,12 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-          fetch-depth: 2
-      - name: Fetch official CSV
+          fetch-depth: 0
+      - name: Stage latest committed official CSV
         run: |
           mkdir public
-          if [[ "${{ github.event_name }}" == push ]] && ! git diff --quiet HEAD^ HEAD -- aed.csv; then
-            cp aed.csv public/
-            python3 -c 'import os,sys; t=int(sys.argv[1]); os.utime("public/aed.csv",(t,t))' "$(git log -1 --format=%ct -- aed.csv)"
-          else
-            curl -fsSL --connect-timeout 25 --max-time 90 --retry 1 --write-out 'DNS=%{time_namelookup} TCP=%{time_connect} TLS=%{time_appconnect} first_byte=%{time_starttransfer} http=%{http_code}\n' 'https://tw-aed.mohw.gov.tw/openData?t=csv' -o public/aed.csv
-          fi
+          cp aed.csv public/
+          touch -d "@$(git log -1 --format=%ct -- aed.csv)" public/aed.csv
       - run: python3 build.py
       - uses: actions/upload-pages-artifact@v3
         with:
