@@ -13,7 +13,7 @@ permissions:
 
 jobs:
   publish:
-    runs-on: ubuntu-latest
+    runs-on: macos-latest
     environment: github-pages
     timeout-minutes: 12
     steps:
@@ -26,11 +26,11 @@ jobs:
           mkdir public
           if [[ "${{ github.event_name }}" == push ]] && ! git diff --quiet HEAD^ HEAD -- aed.csv; then
             cp aed.csv public/
-            touch -d "@$(git log -1 --format=%ct -- aed.csv)" public/aed.csv
+            python3 -c 'import os,sys; t=int(sys.argv[1]); os.utime("public/aed.csv",(t,t))' "$(git log -1 --format=%ct -- aed.csv)"
           else
-            curl -fsSL --connect-timeout 15 --max-time 90 --retry 2 'https://tw-aed.mohw.gov.tw/openData?t=csv' -o public/aed.csv
+            curl -fsSL --connect-timeout 25 --max-time 90 --retry 1 --write-out 'DNS=%{time_namelookup} TCP=%{time_connect} TLS=%{time_appconnect} first_byte=%{time_starttransfer} http=%{http_code}\n' 'https://tw-aed.mohw.gov.tw/openData?t=csv' -o public/aed.csv
           fi
-      - run: python build.py
+      - run: python3 build.py
       - uses: actions/upload-pages-artifact@v3
         with:
           path: public
