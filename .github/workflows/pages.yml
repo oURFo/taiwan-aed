@@ -13,7 +13,7 @@ permissions:
 
 jobs:
   publish:
-    runs-on: macos-latest
+    runs-on: ubuntu-latest
     environment: github-pages
     timeout-minutes: 12
     steps:
