@@ -3,6 +3,10 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <link rel="icon" type="image/png" sizes="32x32" href="./icons/aed-32.png">
+  <link rel="icon" type="image/svg+xml" sizes="any" href="./icons/aed.svg">
+  <link rel="apple-touch-icon" sizes="180x180" href="./icons/aed-180.png">
+  <link rel="manifest" href="./site.webmanifest">
   <title>台灣 AED 即時步行查詢</title>
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
   <style>
@@ -30,12 +34,10 @@
   <header class="bg-white border-b border-slate-200 sticky top-0 z-20">
     <div class="max-w-2xl mx-auto px-4 py-2.5 flex items-center justify-between gap-2">
       <div class="flex items-center gap-2.5 min-w-0">
-        <div class="w-8 h-8 rounded-lg bg-red-600 text-white flex items-center justify-center font-extrabold text-xs shadow-sm shrink-0">
-          AED
-        </div>
+        <img src="./icons/aed.svg" alt="台灣 AED" width="36" height="36" class="shrink-0">
         <div class="min-w-0">
           <h1 class="text-sm sm:text-base font-bold tracking-tight text-slate-900 truncate">附近可取用 AED（前 5 近）</h1>
-          <p id="userCoordDisplay" class="text-[11px] text-slate-500 truncate tabular-nums">定位中...</p>
+          <p id="userCoordDisplay" class="text-[11px] text-slate-500 truncate tabular-nums">尚未取得位置</p>
         </div>
       </div>
 
@@ -44,7 +46,7 @@
           <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" d="M12 2v3m0 14v3m10-10h-3M5 12H2m15 0a5 5 0 11-10 0 5 5 0 0110 0z"/>
           </svg>
-          重新定位
+          <span id="locateLabel">啟用定位</span>
         </button>
         <button id="btnSettings" type="button" class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-medium transition" title="篩選與資料設定">
           <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
@@ -60,15 +62,6 @@
   <!-- 可收合的設定與篩選抽屜（預設收合，打開即見重點列表） -->
   <section id="settingsPanel" class="hidden bg-white border-b border-slate-200 px-4 py-3 shadow-sm">
     <div class="max-w-2xl mx-auto space-y-3">
-      <!-- 位置快速切換 -->
-      <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
-        <span class="font-medium text-slate-600">測試基準位置：</span>
-        <div class="flex gap-1.5">
-          <button id="presetSanxia" type="button" class="px-2.5 py-1 rounded-md bg-slate-100 hover:bg-slate-200 font-medium text-slate-700 transition">三峽</button>
-          <button id="presetNeihu" type="button" class="px-2.5 py-1 rounded-md bg-slate-100 hover:bg-slate-200 font-medium text-slate-700 transition">內湖</button>
-        </div>
-      </div>
-
       <!-- 開放時間過濾 -->
       <div class="border-t border-slate-100 pt-2.5 space-y-2">
         <div class="flex flex-wrap items-center justify-between gap-2">
@@ -134,16 +127,16 @@
       <div class="text-xs sm:text-sm font-bold text-slate-700">
         目前開放中 · 最近 <span id="resultCountBadge" class="inline-flex items-center justify-center px-2 py-0.5 ml-0.5 rounded-full bg-slate-800 text-white text-xs">0</span> 筆
       </div>
-      <span id="osrmStatus" class="text-xs text-slate-500">計算中...</span>
+      <span id="osrmStatus" class="text-xs text-slate-500"></span>
     </div>
 
+    <div id="locationNotice" role="status" class="bg-white rounded-2xl border border-slate-200 p-6 text-center text-sm text-slate-600">
+      請按「啟用定位」並允許瀏覽器使用位置，才能查詢附近 AED。
+    </div>
     <div id="aedList" class="space-y-3.5 pb-8">
-      <div class="bg-white rounded-2xl border border-dashed border-slate-300 p-8 text-center text-sm text-slate-500">
-        正在定位並計算最近的開放中 AED...
-      </div>
     </div>
     <p class="text-xs text-slate-500 leading-relaxed">
-      資料來源為<a class="underline" href="https://data.gov.tw/dataset/12063">衛福部 AED 位置資訊</a>。依直線距離排序。步行時間含起終點至道路的估算，未計入樓層、門禁或等候時間。
+      取得授權後，頁面顯示期間每分鐘更新定位。資料來源為<a class="underline" href="https://data.gov.tw/dataset/12063">衛福部 AED 位置資訊</a>。依直線距離排序。步行時間含起終點至道路的估算，未計入樓層、門禁或等候時間。
       座標會送至 <a class="underline" href="https://routing.openstreetmap.de/about.html">FOSSGIS OSRM</a> 計算路線。
       <a class="underline" href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a> ·
       <a class="underline" href="https://www.openstreetmap.org/fixthemap">回報地圖錯誤</a>
@@ -159,9 +152,9 @@
     // ---------------------------------------------------------
     const state = {
       allAeds: [],
-      userLat: 24.9396,
-      userLng: 121.3675,
-      locationLabel: '三峽區預設點',
+      userLat: null,
+      userLng: null,
+      locationLabel: '',
       top5: [],
       osrmCache: new Map(),
       osrmResults: new Map()
@@ -702,7 +695,16 @@
       }).join('');
     }
 
+    let permission;
+    let refreshTimer;
+    let locating = false;
+    let locationVersion = 0;
+    let followClock = true;
+    const intervalMs = 60000;
+
     function updateAll() {
+      if (state.userLat === null || state.userLng === null) return;
+      if (followClock) syncNowTimeInputs();
       document.getElementById('userCoordDisplay').textContent =
         `${state.locationLabel} (${state.userLat.toFixed(4)}, ${state.userLng.toFixed(4)})`;
       computeTop5();
@@ -710,31 +712,101 @@
       fetchOsrmForTop5();
     }
 
-    // ---------------------------------------------------------
-    // 7. 取得瀏覽器 Geolocation
-    // ---------------------------------------------------------
-    function locateUser() {
+    function clearPosition(message, label = '尚未取得位置') {
+      locationVersion++;
+      locating = false;
+      routeRequest?.abort();
+      routeRequest = null;
+      state.userLat = state.userLng = null;
+      state.top5 = [];
+      state.osrmResults.clear();
+      state.osrmCache.clear();
+      document.getElementById('aedList').replaceChildren();
+      document.getElementById('resultCountBadge').textContent = '0';
+      document.getElementById('osrmStatus').textContent = '';
+      document.getElementById('userCoordDisplay').textContent = label;
+      document.getElementById('locateLabel').textContent = '啟用定位';
+      const notice = document.getElementById('locationNotice');
+      notice.hidden = false;
+      notice.textContent = message;
+    }
+
+    function startRefresh() {
+      if (!refreshTimer) refreshTimer = setInterval(locateUser, intervalMs);
+    }
+
+    function stopRefresh() {
+      clearInterval(refreshTimer);
+      refreshTimer = null;
+    }
+
+    function permissionChanged() {
+      if (permission.state === 'granted') {
+        startRefresh();
+        locateUser();
+      } else {
+        stopRefresh();
+        clearPosition(permission.state === 'denied'
+          ? '定位權限已關閉。請在瀏覽器的網站設定允許定位，再按「啟用定位」。'
+          : '請按「啟用定位」並允許瀏覽器使用位置，才能查詢附近 AED。');
+      }
+    }
+
+    async function initLocation() {
       if (!navigator.geolocation) {
-        showToast('此瀏覽器不支援定位，改用三峽預設點');
-        updateAll();
+        document.getElementById('btnLocate').disabled = true;
+        clearPosition('此瀏覽器不支援定位，無法查詢附近 AED。');
         return;
       }
-      document.getElementById('userCoordDisplay').textContent = '取得 GPS 定位中...';
-      navigator.geolocation.getCurrentPosition(
-        (pos) => {
-          state.userLat = pos.coords.latitude;
-          state.userLng = pos.coords.longitude;
-          state.locationLabel = `GPS ±${Math.round(pos.coords.accuracy)}m`;
-          showToast('已更新目前位置');
-          updateAll();
-        },
-        () => {
-          state.locationLabel = '三峽區預設點';
-          showToast('無法取得定位權限，暫以三峽區為基準點');
-          updateAll();
-        },
-        { enableHighAccuracy: true, timeout: 8000, maximumAge: 60000 }
-      );
+      document.addEventListener('visibilitychange', () => {
+        if (!document.hidden && refreshTimer) {
+          clearPosition('正在更新位置…');
+          locateUser();
+        }
+      });
+      try {
+        permission = await navigator.permissions.query({name: 'geolocation'});
+        permission.onchange = permissionChanged;
+        if (permission.state !== 'prompt') permissionChanged();
+      } catch {
+        // Browsers without the Permissions API can still prompt on a button click.
+      }
+    }
+
+    function locateUser() {
+      if (locating || document.hidden || !navigator.geolocation) return;
+      if (permission?.state === 'denied') return permissionChanged();
+      locating = true;
+      const version = ++locationVersion;
+      if (state.userLat === null) {
+        document.getElementById('locationNotice').textContent = '正在取得位置，請允許瀏覽器使用定位。';
+      }
+      document.getElementById('userCoordDisplay').textContent = '定位中…';
+      navigator.geolocation.getCurrentPosition(pos => {
+        if (version !== locationVersion) return;
+        locating = false;
+        const { latitude, longitude, accuracy } = pos.coords;
+        if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) {
+          clearPosition('未取得有效位置，請重新定位。');
+          return;
+        }
+        if (state.userLat !== latitude || state.userLng !== longitude) state.osrmCache.clear();
+        state.userLat = latitude;
+        state.userLng = longitude;
+        state.locationLabel = `GPS ±${Math.round(accuracy)}m`;
+        document.getElementById('locateLabel').textContent = '重新定位';
+        document.getElementById('locationNotice').hidden = true;
+        startRefresh();
+        updateAll();
+      }, err => {
+        if (version !== locationVersion) return;
+        if (err.code === 1) {
+          stopRefresh();
+          clearPosition('未取得定位授權。請確認瀏覽器的網站權限，再按「啟用定位」。');
+        } else {
+          clearPosition('暫時無法取得位置，請確認裝置定位已開啟，再按「啟用定位」。');
+        }
+      }, {enableHighAccuracy: true, timeout: 15000, maximumAge: 0});
     }
 
     // ---------------------------------------------------------
@@ -792,30 +864,21 @@
         reader.readAsArrayBuffer(file);
       });
 
-      document.getElementById('presetSanxia').addEventListener('click', () => {
-        state.userLat = 24.9396;
-        state.userLng = 121.3675;
-        state.locationLabel = '三峽示範點';
-        updateAll();
-      });
-
-      document.getElementById('presetNeihu').addEventListener('click', () => {
-        state.userLat = 25.0768;
-        state.userLng = 121.5735;
-        state.locationLabel = '內湖示範點';
-        updateAll();
-      });
-
       document.getElementById('toggleOpenOnly').addEventListener('change', updateAll);
       document.getElementById('toggleIncludeUnknown').addEventListener('change', updateAll);
-      document.getElementById('daySelect').addEventListener('change', updateAll);
-      document.getElementById('timeInput').addEventListener('change', updateAll);
+      for (const id of ['daySelect', 'timeInput']) {
+        document.getElementById(id).addEventListener('change', () => {
+          followClock = false;
+          updateAll();
+        });
+      }
       document.getElementById('btnNowTime').addEventListener('click', () => {
+        followClock = true;
         syncNowTimeInputs();
         updateAll();
       });
 
-      locateUser();
+      initLocation();
       fetchRemoteAedCsv(document.getElementById('dataUrlInput').value.trim());
     });
   </script>

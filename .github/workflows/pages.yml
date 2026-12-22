@@ -22,7 +22,7 @@ jobs:
       - name: Stage latest committed official CSV
         run: |
           mkdir public
-          cp aed.csv public/
+          cp -r icons site.webmanifest aed.csv public/
           touch -d "@$(git log -1 --format=%ct -- aed.csv)" public/aed.csv
       - run: python3 build.py
       - uses: actions/upload-pages-artifact@v3

@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <title>?? AED ??</title>
+  <defs>
+    <linearGradient id="red" x2="0.8" y2="1">
+      <stop stop-color="#f54049"/>
+      <stop offset="1" stop-color="#bc1027"/>
+    </linearGradient>
+  </defs>
+  <rect width="64" height="64" rx="15" fill="url(#red)"/>
+  <path fill="white" d="M32 55C27 49 7 36 7 23a14 14 0 0 1 25-9 14 14 0 0 1 25 9c0 13-20 26-25 32Z"/>
+  <path fill="#d41634" d="M38 15 20 34h11l-5 14 19-21H34Z"/>
+</svg>
