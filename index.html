@@ -142,6 +142,12 @@
         正在定位並計算最近的開放中 AED...
       </div>
     </div>
+    <p class="text-xs text-slate-500 leading-relaxed">
+      資料來源為<a class="underline" href="https://data.gov.tw/dataset/12063">衛福部 AED 位置資訊</a>。依直線距離排序。步行時間含起終點至道路的估算，未計入樓層、門禁或等候時間。
+      座標會送至 <a class="underline" href="https://routing.openstreetmap.de/about.html">FOSSGIS OSRM</a> 計算路線。
+      <a class="underline" href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a> ·
+      <a class="underline" href="https://www.openstreetmap.org/fixthemap">回報地圖錯誤</a>
+    </p>
   </main>
 
   <!-- 輕量提示 Toast -->
@@ -514,59 +520,68 @@
       state.top5 = enriched.slice(0, 5);
     }
 
+    let routeRequest;
+    let nextRouteAt = 0;
     async function fetchOsrmForTop5() {
-      const osrmStatusEl = document.getElementById('osrmStatus');
-      if (state.top5.length === 0) {
-        osrmStatusEl.textContent = '無符合條件的 AED';
+      routeRequest?.abort();
+      const controller = routeRequest = new AbortController();
+      const status = document.getElementById('osrmStatus');
+      const items = state.top5;
+      state.osrmResults.clear();
+      if (!items.length) {
+        status.textContent = state.allAeds.length ? '無符合條件的 AED' : '';
         return;
       }
 
-      osrmStatusEl.textContent = 'OSRM 步行時間計算中...';
-      const uLat = state.userLat.toFixed(5);
-      const uLng = state.userLng.toFixed(5);
-
-      const tasks = state.top5.map(async (item) => {
-        const cacheKey = `${uLat},${uLng}->${item.lat},${item.lng}`;
-        if (state.osrmCache.has(cacheKey)) {
-          state.osrmResults.set(item.key, state.osrmCache.get(cacheKey));
-          return;
-        }
-        const url = `https://router.project-osrm.org/route/v1/foot/${state.userLng},${state.userLat};${item.lng},${item.lat}?overview=false`;
-        const controller = new AbortController();
-        const timer = setTimeout(() => controller.abort(), 7000);
-        try {
-          const resp = await fetch(url, { signal: controller.signal });
-          clearTimeout(timer);
-          if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
-          const data = await resp.json();
-          if (data.code !== 'Ok' || !data.routes || !data.routes[0]) {
-            throw new Error('找不到路線');
-          }
-          const route = data.routes[0];
-          const res = {
-            status: 'ok',
-            distanceM: route.distance,
-            durationS: route.duration
-          };
-          state.osrmCache.set(cacheKey, res);
-          state.osrmResults.set(item.key, res);
-        } catch (e) {
-          clearTimeout(timer);
-          state.osrmResults.set(item.key, { status: 'error' });
-        }
-      });
-
-      await Promise.all(tasks);
-
-      const okCount = state.top5.filter(item => state.osrmResults.get(item.key)?.status === 'ok').length;
-      if (okCount === state.top5.length) {
-        osrmStatusEl.textContent = '已完成 OSRM 步行推估';
-      } else if (okCount > 0) {
-        osrmStatusEl.textContent = `部分推估成功 (${okCount}/${state.top5.length})`;
-      } else {
-        osrmStatusEl.textContent = '無法連線 OSRM，僅顯示直線距離';
+      const origin = state.userLng.toFixed(5) + ',' + state.userLat.toFixed(5);
+      const missing = [];
+      for (const item of items) {
+        const point = item.lng + ',' + item.lat;
+        const key = origin + ';' + point;
+        const cached = state.osrmCache.get(key);
+        if (cached) state.osrmResults.set(item.key, cached);
+        else missing.push({item, point, key});
       }
-
+      renderList();
+      if (missing.length) {
+        status.textContent = '步行路線計算中…';
+        await new Promise(resolve => setTimeout(resolve, Math.max(0, nextRouteAt - Date.now())));
+        if (controller !== routeRequest) return;
+        nextRouteAt = Date.now() + 1100;
+        const points = [origin, ...missing.map(m => m.point)].join(';');
+        const destinations = missing.map((m,i) => i + 1).join(';');
+        const url = 'https://routing.openstreetmap.de/routed-foot/table/v1/foot/' + points
+          + '?sources=0&destinations=' + destinations + '&annotations=distance,duration';
+        const timer = setTimeout(() => controller.abort(), 12000);
+        try {
+          const response = await fetch(url, {signal: controller.signal});
+          if (!response.ok) throw new Error('HTTP ' + response.status);
+          const data = await response.json();
+          if (controller !== routeRequest) return;
+          if (data.code !== 'Ok') throw new Error(data.code);
+          missing.forEach(({item, key}, i) => {
+            const meters = data.distances?.[0]?.[i];
+            const seconds = data.durations?.[0]?.[i];
+            // Include the gaps between the coordinates and the nearest walkable paths.
+            const gap = data.sources?.[0]?.distance + data.destinations?.[i]?.distance;
+            if (!(Number.isFinite(meters) && meters >= 0 && Number.isFinite(seconds)
+                && seconds >= 0 && meters <= seconds * 2.5 && Number.isFinite(gap) && gap <= 150)) return;
+            const result = {status: 'ok', distanceM: meters + gap, durationS: seconds + gap / 1.25};
+            state.osrmCache.set(key, result);
+            state.osrmResults.set(item.key, result);
+          });
+        } catch (err) {
+          if (controller !== routeRequest) return;
+          console.warn('步行路線查詢失敗', err);
+        } finally {
+          clearTimeout(timer);
+        }
+        for (const {item} of missing) {
+          if (!state.osrmResults.has(item.key)) state.osrmResults.set(item.key, {status:'error'});
+        }
+      }
+      const count = items.filter(item => state.osrmResults.get(item.key)?.status === 'ok').length;
+      status.textContent = count ? '步行推估 ' + count + '/' + items.length : '僅顯示直線距離';
       renderList();
     }
 
@@ -606,12 +621,12 @@
           const mins = formatWalkMinutes(osrm.durationS);
           walkHeroHtml = `
             <div class="flex items-baseline gap-1.5">
-              <span class="text-sm font-semibold text-blue-700">步行</span>
+              <span class="text-sm font-semibold text-blue-700">步行約</span>
               <span class="text-3xl sm:text-4xl font-extrabold text-blue-700 tracking-tight tabular-nums leading-none">${mins}</span>
               <span class="text-base font-bold text-blue-700">分鐘</span>
             </div>
             <div class="text-xs sm:text-sm font-semibold text-blue-900/80 tabular-nums mt-1">
-              導航 ${formatDist(osrm.distanceM)}
+              路程約 ${formatDist(osrm.distanceM)}
             </div>
           `;
         } else if (osrm?.status === 'error') {
@@ -691,7 +706,7 @@
       document.getElementById('userCoordDisplay').textContent =
         `${state.locationLabel} (${state.userLat.toFixed(4)}, ${state.userLng.toFixed(4)})`;
       computeTop5();
-      renderList();
+      if (!state.top5.length) renderList();
       fetchOsrmForTop5();
     }
 

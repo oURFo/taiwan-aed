@@ -22,7 +22,7 @@ with (site / "aed.csv").open(encoding="utf-8-sig", newline="") as source:
     if valid < 10000:
         raise ValueError(f"Only {valid} valid AED records, keeping previous deployment")
 
-stamp = datetime.now(timezone(timedelta(hours=8))).strftime("%Y-%m-%d %H:%M")
+stamp = datetime.fromtimestamp((site / "aed.csv").stat().st_mtime, timezone(timedelta(hours=8))).strftime("%Y-%m-%d %H:%M")
 html = Path("index.html").read_text(encoding="utf-8")
 (site / "index.html").write_text(html.replace("{{SYNC_TIME}}", stamp), encoding="utf-8")
 print(stamp, valid)
