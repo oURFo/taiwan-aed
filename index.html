@@ -102,9 +102,9 @@
       <div class="border-t border-slate-100 pt-2.5 flex flex-col sm:flex-row sm:items-end gap-2">
         <div class="flex-1">
           <label for="dataUrlInput" class="block text-[11px] font-medium text-slate-500 mb-1">
-            官方 CSV 網址（可改填代理 URL）
+            CSV 網址（預設每天同步<a href="https://tw-aed.mohw.gov.tw/openData?t=csv" class="underline">衛福部開放資料</a>）
           </label>
-          <input id="dataUrlInput" type="url" value="https://tw-aed.mohw.gov.tw/openData?t=csv"
+          <input id="dataUrlInput" type="text" value="./aed.csv"
             class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-xs focus:outline-none focus:ring-2 focus:ring-blue-500">
         </div>
         <div class="flex items-center gap-1.5 flex-wrap">
@@ -149,160 +149,10 @@
 
   <script>
     // ---------------------------------------------------------
-    // 1. 內建已查證真實 AED 範例資料（來自衛福部開放資料鏡像）
-    // ---------------------------------------------------------
-    const BUILTIN_SAMPLE_AEDS = [
-      {
-        placeId: '9553',
-        aedId: '25739',
-        name: '新北市立三峽國民中學',
-        county: '新北市',
-        district: '三峽區',
-        address: '新北市三峽區復興路238號',
-        category: '學校、大型集會場所',
-        type: '國中',
-        location: '健康中心旁穿堂',
-        description: '三峽國中健康中心旁穿堂',
-        lat: 24.939053,
-        lng: 121.369127,
-        openAllYear: '',
-        weekdayStart: '08:00:00',
-        weekdayEnd: '16:30:00',
-        satStart: '',
-        satEnd: '',
-        sunStart: '',
-        sunEnd: '',
-        timeNote: '',
-        placeDesc: '',
-        phone: '(02)2671-1053'
-      },
-      {
-        placeId: '',
-        aedId: '',
-        name: '臺北大學運動中心三峽校區',
-        county: '新北市',
-        district: '三峽區',
-        address: '新北市三峽區（詳情請見官方 CSV）',
-        category: '運動場館',
-        type: '運動中心',
-        location: '運動中心內',
-        description: '來源範例未含完整放置描述',
-        lat: 24.939999959023,
-        lng: 121.36566370296,
-        openAllYear: '',
-        weekdayStart: '',
-        weekdayEnd: '',
-        satStart: '',
-        satEnd: '',
-        sunStart: '',
-        sunEnd: '',
-        timeNote: '時間欄位未完整提供（請以現場為準）',
-        placeDesc: '',
-        phone: '0286713035#326'
-      },
-      {
-        placeId: '',
-        aedId: '10824',
-        name: '新北市政府警察局三峽分局鶯歌分駐所',
-        county: '新北市',
-        district: '鶯歌區',
-        address: '新北市鶯歌區（詳情請見官方 CSV）',
-        category: '警政機關',
-        type: '分駐所',
-        location: '派出所一樓',
-        description: '進大門左側',
-        lat: 24.957154,
-        lng: 121.353316,
-        openAllYear: '',
-        weekdayStart: '',
-        weekdayEnd: '',
-        satStart: '',
-        satEnd: '',
-        sunStart: '',
-        sunEnd: '',
-        timeNote: '時間欄位未完整提供（請以現場為準）',
-        placeDesc: '',
-        phone: ''
-      },
-      {
-        placeId: '6581',
-        aedId: '1302',
-        name: '中租控股股份有限公司',
-        county: '臺北市',
-        district: '內湖區',
-        address: '臺北市內湖區瑞光路362號',
-        category: '其他',
-        type: '其他場所',
-        location: '公司咖啡廳門口',
-        description: '放置於公司咖啡廳門口外之牆邊',
-        lat: 25.077252,
-        lng: 121.572369,
-        openAllYear: '',
-        weekdayStart: '00:00:00',
-        weekdayEnd: '00:00:00',
-        satStart: '00:00:00',
-        satEnd: '00:00:00',
-        sunStart: '00:00:00',
-        sunEnd: '00:00:00',
-        timeNote: '全日開放',
-        placeDesc: '全日開放',
-        phone: '87526388#2015'
-      },
-      {
-        placeId: '',
-        aedId: '',
-        name: '新北市政府警察局永和分局',
-        county: '新北市',
-        district: '永和區',
-        address: '新北市永和區（詳情請見官方 CSV）',
-        category: '警政機關',
-        type: '分局',
-        location: '分局內',
-        description: '來源範例未含完整放置描述',
-        lat: 25.009565,
-        lng: 121.520383,
-        openAllYear: '',
-        weekdayStart: '',
-        weekdayEnd: '',
-        satStart: '',
-        satEnd: '',
-        sunStart: '',
-        sunEnd: '',
-        timeNote: '時間欄位未完整提供（請以現場為準）',
-        placeDesc: '',
-        phone: '02-8072-5454#4'
-      },
-      {
-        placeId: '',
-        aedId: '',
-        name: '新北市政府警察局汐止分局社后派出所',
-        county: '新北市',
-        district: '汐止區',
-        address: '新北市汐止區（詳情請見官方 CSV）',
-        category: '警政機關',
-        type: '派出所',
-        location: '社后派出所',
-        description: '大門入口處左側24小時為民眾服務',
-        lat: 25.063728,
-        lng: 121.633514,
-        openAllYear: '',
-        weekdayStart: '',
-        weekdayEnd: '',
-        satStart: '',
-        satEnd: '',
-        sunStart: '',
-        sunEnd: '',
-        timeNote: '24小時為民眾服務',
-        placeDesc: '',
-        phone: ''
-      }
-    ];
-
-    // ---------------------------------------------------------
     // 2. 狀態管理
     // ---------------------------------------------------------
     const state = {
-      allAeds: BUILTIN_SAMPLE_AEDS.slice(),
+      allAeds: [],
       userLat: 24.9396,
       userLng: 121.3675,
       locationLabel: '三峽區預設點',
@@ -594,36 +444,33 @@
       metaEl.textContent = meta;
     }
 
+    let activeRequest;
     async function fetchRemoteAedCsv(url) {
-      setBanner('warn', '正在連線讀取官方 AED 資料...');
-      const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), 10000);
+      activeRequest?.abort();
+      const controller = activeRequest = new AbortController();
+      setBanner('warn', '正在讀取 AED 資料…');
+      const timer = setTimeout(() => controller.abort(), 45000);
       try {
-        const resp = await fetch(url, { signal: controller.signal });
-        clearTimeout(timer);
-        if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+        const resp = await fetch(url, { signal: controller.signal, cache: 'no-cache' });
+        if (!resp.ok) throw new Error('HTTP ' + resp.status);
         const buf = await resp.arrayBuffer();
-        const text = decodeArrayBuffer(buf);
-        const { records, skipped } = parseMohwCsvToRecords(text);
-        if (records.length === 0) throw new Error('無有效資料');
+        if (controller !== activeRequest) return;
+        const { records, skipped } = parseMohwCsvToRecords(decodeArrayBuffer(buf));
+        if (!records.length) throw new Error('無有效資料');
         state.allAeds = records;
         state.osrmResults.clear();
-        setBanner(
-          'ok',
-          `已載入即時官方 AED 資料（過濾 ${skipped} 筆異常座標）`,
-          `共 ${records.length.toLocaleString()} 筆`
-        );
-        updateAll();
+        const source = url === './aed.csv' ? '衛福部 AED 資料 · 同步於 {{SYNC_TIME}}' : '已載入自訂 CSV';
+        setBanner('ok', source + '（排除 ' + skipped + ' 筆異常座標）', '共 ' + records.length.toLocaleString() + ' 筆');
       } catch (err) {
+        if (controller !== activeRequest) return;
+        console.error(err);
+        setBanner('error', 'CSV 載入失敗，請至設定重新抓取或匯入 CSV。',
+          state.allAeds.length ? '保留原有 ' + state.allAeds.length.toLocaleString() + ' 筆' : '尚無資料');
+      } finally {
         clearTimeout(timer);
-        state.allAeds = BUILTIN_SAMPLE_AEDS.slice();
-        setBanner(
-          'warn',
-          '無法直接從預覽環境連線官方 CSV，先顯示已驗證範例。點右上角「設定 → 匯入 CSV」可載入全台資料。',
-          `範例 ${BUILTIN_SAMPLE_AEDS.length} 筆`
-        );
-        updateAll();
+        if (controller === activeRequest) activeRequest = null;
       }
+      updateAll();
     }
 
     // ---------------------------------------------------------
@@ -730,6 +577,10 @@
       const container = document.getElementById('aedList');
       document.getElementById('resultCountBadge').textContent = state.top5.length;
 
+      if (!state.allAeds.length) {
+        container.textContent = '';
+        return;
+      }
       if (state.top5.length === 0) {
         container.innerHTML = `
           <div class="bg-white rounded-2xl border border-slate-200 p-8 text-center space-y-2 shadow-sm">
@@ -907,6 +758,8 @@
             if (!records.length) {
               return showToast('CSV 解析不到有效 AED 座標');
             }
+            activeRequest?.abort();
+            activeRequest = null;
             state.allAeds = records;
             state.osrmResults.clear();
             setBanner(

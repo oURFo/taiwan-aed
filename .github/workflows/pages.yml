@@ -1,0 +1,31 @@
+name: Refresh AED data and publish
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: '27 20 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency: pages
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    environment: github-pages
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: |
+          mkdir public
+          curl -fsSL --max-time 100 --retry 3 'https://tw-aed.mohw.gov.tw/openData?t=csv' -o public/aed.csv
+          python build.py
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: public
+      - uses: actions/deploy-pages@v4
