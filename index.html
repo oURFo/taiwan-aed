@@ -1,0 +1,955 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>台灣 AED 即時步行查詢</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+TC:wght@400;500;700;900&display=swap');
+    body {
+      font-family: 'Inter', 'Noto Sans TC', -apple-system, BlinkMacSystemFont, sans-serif;
+    }
+    .tabular-nums { font-variant-numeric: tabular-nums; }
+  </style>
+</head>
+<body class="bg-slate-100 text-slate-900 min-h-screen flex flex-col">
+
+  <!-- 緊急提示頂欄 -->
+  <div class="bg-red-700 text-white text-xs sm:text-sm py-2 px-4">
+    <div class="max-w-2xl mx-auto flex items-center justify-between gap-2">
+      <div class="flex items-center gap-2 font-semibold">
+        <span class="inline-flex h-2 w-2 rounded-full bg-white animate-pulse"></span>
+        <span>緊急狀況請先撥打 <strong>119</strong></span>
+      </div>
+      <span class="text-red-100 text-[11px] sm:text-xs">《緊急醫療救護法》第14-2條免責保障</span>
+    </div>
+  </div>
+
+  <!-- 精簡標頭 -->
+  <header class="bg-white border-b border-slate-200 sticky top-0 z-20">
+    <div class="max-w-2xl mx-auto px-4 py-2.5 flex items-center justify-between gap-2">
+      <div class="flex items-center gap-2.5 min-w-0">
+        <div class="w-8 h-8 rounded-lg bg-red-600 text-white flex items-center justify-center font-extrabold text-xs shadow-sm shrink-0">
+          AED
+        </div>
+        <div class="min-w-0">
+          <h1 class="text-sm sm:text-base font-bold tracking-tight text-slate-900 truncate">附近可取用 AED（前 5 近）</h1>
+          <p id="userCoordDisplay" class="text-[11px] text-slate-500 truncate tabular-nums">定位中...</p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-1.5 shrink-0">
+        <button id="btnLocate" type="button" class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 active:bg-blue-800 text-white text-xs font-semibold transition shadow-sm">
+          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 2v3m0 14v3m10-10h-3M5 12H2m15 0a5 5 0 11-10 0 5 5 0 0110 0z"/>
+          </svg>
+          重新定位
+        </button>
+        <button id="btnSettings" type="button" class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-medium transition" title="篩選與資料設定">
+          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"/>
+            <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/>
+          </svg>
+          設定
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- 可收合的設定與篩選抽屜（預設收合，打開即見重點列表） -->
+  <section id="settingsPanel" class="hidden bg-white border-b border-slate-200 px-4 py-3 shadow-sm">
+    <div class="max-w-2xl mx-auto space-y-3">
+      <!-- 位置快速切換 -->
+      <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+        <span class="font-medium text-slate-600">測試基準位置：</span>
+        <div class="flex gap-1.5">
+          <button id="presetSanxia" type="button" class="px-2.5 py-1 rounded-md bg-slate-100 hover:bg-slate-200 font-medium text-slate-700 transition">三峽</button>
+          <button id="presetNeihu" type="button" class="px-2.5 py-1 rounded-md bg-slate-100 hover:bg-slate-200 font-medium text-slate-700 transition">內湖</button>
+        </div>
+      </div>
+
+      <!-- 開放時間過濾 -->
+      <div class="border-t border-slate-100 pt-2.5 space-y-2">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <label class="inline-flex items-center gap-2 cursor-pointer select-none">
+            <input id="toggleOpenOnly" type="checkbox" checked class="w-4 h-4 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500">
+            <span class="text-xs sm:text-sm font-medium text-slate-800">僅顯示目前開放中</span>
+          </label>
+          <label class="inline-flex items-center gap-1.5 cursor-pointer select-none">
+            <input id="toggleIncludeUnknown" type="checkbox" class="w-3.5 h-3.5 rounded border-slate-300 text-slate-600 focus:ring-slate-500">
+            <span class="text-xs text-slate-600">包含時間未詳列</span>
+          </label>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2 text-xs">
+          <span class="text-slate-500 shrink-0">判斷時間：</span>
+          <select id="daySelect" class="px-2 py-1 rounded-md border border-slate-300 bg-white text-slate-700 focus:outline-none focus:ring-1 focus:ring-blue-500">
+            <option value="1">週一</option>
+            <option value="2">週二</option>
+            <option value="3">週三</option>
+            <option value="4">週四</option>
+            <option value="5">週五</option>
+            <option value="6">週六</option>
+            <option value="0">週日</option>
+          </select>
+          <input id="timeInput" type="time" class="px-2 py-1 rounded-md border border-slate-300 bg-white text-slate-700 focus:outline-none focus:ring-1 focus:ring-blue-500">
+          <button id="btnNowTime" type="button" class="px-2 py-1 rounded-md bg-blue-50 hover:bg-blue-100 text-blue-700 font-medium transition">現在</button>
+        </div>
+      </div>
+
+      <!-- 資料來源 -->
+      <div class="border-t border-slate-100 pt-2.5 flex flex-col sm:flex-row sm:items-end gap-2">
+        <div class="flex-1">
+          <label for="dataUrlInput" class="block text-[11px] font-medium text-slate-500 mb-1">
+            官方 CSV 網址（可改填代理 URL）
+          </label>
+          <input id="dataUrlInput" type="url" value="https://tw-aed.mohw.gov.tw/openData?t=csv"
+            class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-xs focus:outline-none focus:ring-2 focus:ring-blue-500">
+        </div>
+        <div class="flex items-center gap-1.5 flex-wrap">
+          <button id="btnFetchUrl" type="button" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-900 text-white text-xs font-medium transition">
+            重新抓取
+          </button>
+          <label class="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-white hover:bg-slate-50 border border-slate-300 text-slate-700 text-xs font-medium cursor-pointer transition">
+            匯入 CSV
+            <input id="csvUpload" type="file" accept=".csv,text/csv" class="hidden">
+          </label>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 狀態提示條 -->
+  <div id="statusBanner" class="bg-amber-50 border-b border-amber-200 text-amber-900 text-[11px] sm:text-xs px-4 py-1.5">
+    <div class="max-w-2xl mx-auto flex flex-wrap items-center justify-between gap-2">
+      <span id="statusText">正在連線衛福部 AED 開放資料...</span>
+      <span id="datasetMeta" class="font-medium text-amber-800"></span>
+    </div>
+  </div>
+
+  <!-- 主列表內容（打開即見步行分鐘數與開始導航按鈕） -->
+  <main class="max-w-2xl w-full mx-auto px-4 py-4 flex-1 space-y-3">
+    <div class="flex items-center justify-between px-0.5">
+      <div class="text-xs sm:text-sm font-bold text-slate-700">
+        目前開放中 · 最近 <span id="resultCountBadge" class="inline-flex items-center justify-center px-2 py-0.5 ml-0.5 rounded-full bg-slate-800 text-white text-xs">0</span> 筆
+      </div>
+      <span id="osrmStatus" class="text-xs text-slate-500">計算中...</span>
+    </div>
+
+    <div id="aedList" class="space-y-3.5 pb-8">
+      <div class="bg-white rounded-2xl border border-dashed border-slate-300 p-8 text-center text-sm text-slate-500">
+        正在定位並計算最近的開放中 AED...
+      </div>
+    </div>
+  </main>
+
+  <!-- 輕量提示 Toast -->
+  <div id="toast" class="fixed bottom-4 left-1/2 -translate-x-1/2 z-50 hidden bg-slate-900 text-white text-xs sm:text-sm px-4 py-2.5 rounded-xl shadow-lg"></div>
+
+  <script>
+    // ---------------------------------------------------------
+    // 1. 內建已查證真實 AED 範例資料（來自衛福部開放資料鏡像）
+    // ---------------------------------------------------------
+    const BUILTIN_SAMPLE_AEDS = [
+      {
+        placeId: '9553',
+        aedId: '25739',
+        name: '新北市立三峽國民中學',
+        county: '新北市',
+        district: '三峽區',
+        address: '新北市三峽區復興路238號',
+        category: '學校、大型集會場所',
+        type: '國中',
+        location: '健康中心旁穿堂',
+        description: '三峽國中健康中心旁穿堂',
+        lat: 24.939053,
+        lng: 121.369127,
+        openAllYear: '',
+        weekdayStart: '08:00:00',
+        weekdayEnd: '16:30:00',
+        satStart: '',
+        satEnd: '',
+        sunStart: '',
+        sunEnd: '',
+        timeNote: '',
+        placeDesc: '',
+        phone: '(02)2671-1053'
+      },
+      {
+        placeId: '',
+        aedId: '',
+        name: '臺北大學運動中心三峽校區',
+        county: '新北市',
+        district: '三峽區',
+        address: '新北市三峽區（詳情請見官方 CSV）',
+        category: '運動場館',
+        type: '運動中心',
+        location: '運動中心內',
+        description: '來源範例未含完整放置描述',
+        lat: 24.939999959023,
+        lng: 121.36566370296,
+        openAllYear: '',
+        weekdayStart: '',
+        weekdayEnd: '',
+        satStart: '',
+        satEnd: '',
+        sunStart: '',
+        sunEnd: '',
+        timeNote: '時間欄位未完整提供（請以現場為準）',
+        placeDesc: '',
+        phone: '0286713035#326'
+      },
+      {
+        placeId: '',
+        aedId: '10824',
+        name: '新北市政府警察局三峽分局鶯歌分駐所',
+        county: '新北市',
+        district: '鶯歌區',
+        address: '新北市鶯歌區（詳情請見官方 CSV）',
+        category: '警政機關',
+        type: '分駐所',
+        location: '派出所一樓',
+        description: '進大門左側',
+        lat: 24.957154,
+        lng: 121.353316,
+        openAllYear: '',
+        weekdayStart: '',
+        weekdayEnd: '',
+        satStart: '',
+        satEnd: '',
+        sunStart: '',
+        sunEnd: '',
+        timeNote: '時間欄位未完整提供（請以現場為準）',
+        placeDesc: '',
+        phone: ''
+      },
+      {
+        placeId: '6581',
+        aedId: '1302',
+        name: '中租控股股份有限公司',
+        county: '臺北市',
+        district: '內湖區',
+        address: '臺北市內湖區瑞光路362號',
+        category: '其他',
+        type: '其他場所',
+        location: '公司咖啡廳門口',
+        description: '放置於公司咖啡廳門口外之牆邊',
+        lat: 25.077252,
+        lng: 121.572369,
+        openAllYear: '',
+        weekdayStart: '00:00:00',
+        weekdayEnd: '00:00:00',
+        satStart: '00:00:00',
+        satEnd: '00:00:00',
+        sunStart: '00:00:00',
+        sunEnd: '00:00:00',
+        timeNote: '全日開放',
+        placeDesc: '全日開放',
+        phone: '87526388#2015'
+      },
+      {
+        placeId: '',
+        aedId: '',
+        name: '新北市政府警察局永和分局',
+        county: '新北市',
+        district: '永和區',
+        address: '新北市永和區（詳情請見官方 CSV）',
+        category: '警政機關',
+        type: '分局',
+        location: '分局內',
+        description: '來源範例未含完整放置描述',
+        lat: 25.009565,
+        lng: 121.520383,
+        openAllYear: '',
+        weekdayStart: '',
+        weekdayEnd: '',
+        satStart: '',
+        satEnd: '',
+        sunStart: '',
+        sunEnd: '',
+        timeNote: '時間欄位未完整提供（請以現場為準）',
+        placeDesc: '',
+        phone: '02-8072-5454#4'
+      },
+      {
+        placeId: '',
+        aedId: '',
+        name: '新北市政府警察局汐止分局社后派出所',
+        county: '新北市',
+        district: '汐止區',
+        address: '新北市汐止區（詳情請見官方 CSV）',
+        category: '警政機關',
+        type: '派出所',
+        location: '社后派出所',
+        description: '大門入口處左側24小時為民眾服務',
+        lat: 25.063728,
+        lng: 121.633514,
+        openAllYear: '',
+        weekdayStart: '',
+        weekdayEnd: '',
+        satStart: '',
+        satEnd: '',
+        sunStart: '',
+        sunEnd: '',
+        timeNote: '24小時為民眾服務',
+        placeDesc: '',
+        phone: ''
+      }
+    ];
+
+    // ---------------------------------------------------------
+    // 2. 狀態管理
+    // ---------------------------------------------------------
+    const state = {
+      allAeds: BUILTIN_SAMPLE_AEDS.slice(),
+      userLat: 24.9396,
+      userLng: 121.3675,
+      locationLabel: '三峽區預設點',
+      top5: [],
+      osrmCache: new Map(),
+      osrmResults: new Map()
+    };
+
+    // ---------------------------------------------------------
+    // 3. 工具函式
+    // ---------------------------------------------------------
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.classList.remove('hidden');
+      clearTimeout(window.__toastTimer);
+      window.__toastTimer = setTimeout(() => el.classList.add('hidden'), 3000);
+    }
+
+    function escapeHtml(str) {
+      return String(str || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function isValidTaiwanCoord(lat, lng) {
+      if (!Number.isFinite(lat) || !Number.isFinite(lng)) return false;
+      return lat >= 21.5 && lat <= 26.5 && lng >= 118.0 && lng <= 122.5;
+    }
+
+    function haversineMeters(lat1, lng1, lat2, lng2) {
+      const R = 6371000;
+      const toRad = d => (d * Math.PI) / 180;
+      const dLat = toRad(lat2 - lat1);
+      const dLng = toRad(lng2 - lng1);
+      const a = Math.sin(dLat / 2) ** 2 +
+                Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) ** 2;
+      return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+    }
+
+    function formatDist(meters) {
+      if (!Number.isFinite(meters)) return '—';
+      if (meters < 1000) return `${Math.round(meters)} 公尺`;
+      return `${(meters / 1000).toFixed(2)} 公里`;
+    }
+
+    function formatWalkMinutes(seconds) {
+      if (!Number.isFinite(seconds)) return null;
+      return Math.max(1, Math.round(seconds / 60));
+    }
+
+    function parseTimeToMinutes(t) {
+      if (!t) return null;
+      const m = String(t).trim().match(/^(\d{1,2}):(\d{2})(?::(\d{2}))?$/);
+      if (!m) return null;
+      const hh = Number(m[1]);
+      const mm = Number(m[2]);
+      if (hh < 0 || hh > 24 || mm < 0 || mm > 59) return null;
+      return hh * 60 + mm;
+    }
+
+    // 判斷 AED 在指定星期與時間是否明確在開放時間內
+    function checkAedAvailability(aed, dayOfWeek, nowMinutes) {
+      const textHint = `${aed.openAllYear || ''} ${aed.timeNote || ''} ${aed.placeDesc || ''} ${aed.description || ''}`;
+      if (/^(是|y|yes|1)$/i.test(String(aed.openAllYear || '').trim())) {
+        return { status: 'open', label: '全年 24H 開放' };
+      }
+      if (/(全日開放|24小時|24 小時|全天開放|全年無休)/.test(textHint)) {
+        return { status: 'open', label: '全日 / 24H 開放' };
+      }
+
+      let startRaw = '';
+      let endRaw = '';
+      if (dayOfWeek === 0) {
+        startRaw = aed.sunStart;
+        endRaw = aed.sunEnd;
+      } else if (dayOfWeek === 6) {
+        startRaw = aed.satStart;
+        endRaw = aed.satEnd;
+      } else {
+        startRaw = aed.weekdayStart;
+        endRaw = aed.weekdayEnd;
+      }
+
+      const startMin = parseTimeToMinutes(startRaw);
+      const endMin = parseTimeToMinutes(endRaw);
+
+      const hasAnySchedule = Boolean(
+        aed.weekdayStart || aed.weekdayEnd || aed.satStart || aed.satEnd || aed.sunStart || aed.sunEnd
+      );
+      if (!hasAnySchedule) {
+        return { status: 'unknown', label: '開放時間未詳列' };
+      }
+
+      if (startMin === null || endMin === null) {
+        const dayNames = ['週日', '週一', '週二', '週三', '週四', '週五', '週六'];
+        return { status: 'closed', label: `${dayNames[dayOfWeek]}未開放` };
+      }
+
+      if ((startMin === 0 && endMin === 0) || (startMin === 0 && endMin >= 1439)) {
+        return { status: 'open', label: '今日全天開放' };
+      }
+
+      const shortStart = `${String(Math.floor(startMin / 60)).padStart(2, '0')}:${String(startMin % 60).padStart(2, '0')}`;
+      const shortEnd = `${String(Math.floor(endMin / 60)).padStart(2, '0')}:${String(endMin % 60).padStart(2, '0')}`;
+
+      if (endMin > startMin) {
+        const isOpen = nowMinutes >= startMin && nowMinutes <= endMin;
+        return isOpen
+          ? { status: 'open', label: `開放中 ${shortStart}–${shortEnd}` }
+          : { status: 'closed', label: `非開放時段 ${shortStart}–${shortEnd}` };
+      } else {
+        const isOpen = nowMinutes >= startMin || nowMinutes <= endMin;
+        return isOpen
+          ? { status: 'open', label: `開放中 ${shortStart}–${shortEnd}` }
+          : { status: 'closed', label: `非開放時段 ${shortStart}–${shortEnd}` };
+      }
+    }
+
+    function getNativeNavUrl(aed) {
+      const ua = navigator.userAgent || '';
+      const isIOS = /iPad|iPhone|iPod/.test(ua) && !window.MSStream;
+      const isAndroid = /Android/i.test(ua);
+      if (isIOS) {
+        return {
+          url: `maps://?daddr=${aed.lat},${aed.lng}&dirflg=w`,
+          label: '開始導航'
+        };
+      }
+      if (isAndroid) {
+        return {
+          url: `geo:${aed.lat},${aed.lng}?q=${aed.lat},${aed.lng}(${encodeURIComponent(aed.name)})`,
+          label: '開始導航'
+        };
+      }
+      return {
+        url: `https://www.google.com/maps/dir/?api=1&origin=${state.userLat},${state.userLng}&destination=${aed.lat},${aed.lng}&travelmode=walking`,
+        label: '開始導航'
+      };
+    }
+
+    function getGoogleMapsUrl(aed) {
+      return `https://www.google.com/maps/dir/?api=1&origin=${state.userLat},${state.userLng}&destination=${aed.lat},${aed.lng}&travelmode=walking`;
+    }
+
+    // ---------------------------------------------------------
+    // 4. CSV 解析與自動偵測 UTF-8 / Big5 編碼
+    // ---------------------------------------------------------
+    function parseCsvRows(text) {
+      const rows = [];
+      let row = [];
+      let field = '';
+      let inQuotes = false;
+      const cleaned = text.replace(/^\uFEFF/, '');
+      for (let i = 0; i < cleaned.length; i++) {
+        const ch = cleaned[i];
+        const next = cleaned[i + 1];
+        if (inQuotes) {
+          if (ch === '"' && next === '"') {
+            field += '"';
+            i++;
+          } else if (ch === '"') {
+            inQuotes = false;
+          } else {
+            field += ch;
+          }
+        } else {
+          if (ch === '"') {
+            inQuotes = true;
+          } else if (ch === ',') {
+            row.push(field.trim());
+            field = '';
+          } else if (ch === '\n' || ch === '\r') {
+            if (ch === '\r' && next === '\n') i++;
+            row.push(field.trim());
+            if (row.some(cell => cell !== '')) rows.push(row);
+            row = [];
+            field = '';
+          } else {
+            field += ch;
+          }
+        }
+      }
+      row.push(field.trim());
+      if (row.some(cell => cell !== '')) rows.push(row);
+      return rows;
+    }
+
+    function decodeArrayBuffer(buffer) {
+      try {
+        const utf8Text = new TextDecoder('utf-8', { fatal: false }).decode(buffer);
+        const head = utf8Text.slice(0, 600);
+        if ((head.includes('場所') || head.includes('地點')) && !head.includes('\uFFFD')) {
+          return utf8Text;
+        }
+      } catch (e) {}
+      try {
+        return new TextDecoder('big5').decode(buffer);
+      } catch (e) {
+        return new TextDecoder('utf-8').decode(buffer);
+      }
+    }
+
+    function parseMohwCsvToRecords(csvText) {
+      const rows = parseCsvRows(csvText);
+      if (rows.length < 2) return { records: [], skipped: 0 };
+      const header = rows[0].map(h => h.replace(/\s+/g, ''));
+      const idx = name => header.findIndex(h => h === name || h.includes(name));
+
+      const map = {
+        placeId: idx('場所ID'),
+        name: idx('場所名稱'),
+        county: idx('場所縣市'),
+        district: idx('場所區域'),
+        address: idx('場所地址'),
+        category: idx('場所分類'),
+        type: idx('場所類型'),
+        placeDesc: idx('場所描述'),
+        aedId: idx('AEDID'),
+        location: idx('AED放置地點'),
+        description: idx('AED地點描述'),
+        lat: idx('地點LAT'),
+        lng: idx('地點LNG'),
+        openAllYear: idx('全年全天開放大眾使用'),
+        weekdayStart: idx('周一至周五起'),
+        weekdayEnd: idx('周一至周五迄'),
+        satStart: idx('周六起'),
+        satEnd: idx('周六迄'),
+        sunStart: idx('周日起'),
+        sunEnd: idx('周日迄'),
+        timeNote: idx('開放使用時間備註'),
+        phone: idx('開放時間緊急連絡電話')
+      };
+
+      const records = [];
+      let skipped = 0;
+      for (let i = 1; i < rows.length; i++) {
+        const r = rows[i];
+        const get = col => (col >= 0 && col < r.length ? r[col] : '');
+        const lat = parseFloat(get(map.lat));
+        const lng = parseFloat(get(map.lng));
+        if (!isValidTaiwanCoord(lat, lng)) {
+          skipped++;
+          continue;
+        }
+        records.push({
+          placeId: get(map.placeId),
+          aedId: get(map.aedId),
+          name: get(map.name) || '未命名場所',
+          county: get(map.county),
+          district: get(map.district),
+          address: get(map.address),
+          category: get(map.category),
+          type: get(map.type),
+          placeDesc: get(map.placeDesc),
+          location: get(map.location),
+          description: get(map.description),
+          lat,
+          lng,
+          openAllYear: get(map.openAllYear),
+          weekdayStart: get(map.weekdayStart),
+          weekdayEnd: get(map.weekdayEnd),
+          satStart: get(map.satStart),
+          satEnd: get(map.satEnd),
+          sunStart: get(map.sunStart),
+          sunEnd: get(map.sunEnd),
+          timeNote: get(map.timeNote),
+          phone: get(map.phone)
+        });
+      }
+      return { records, skipped };
+    }
+
+    function setBanner(type, message, meta = '') {
+      const banner = document.getElementById('statusBanner');
+      const text = document.getElementById('statusText');
+      const metaEl = document.getElementById('datasetMeta');
+      banner.className = 'border-b text-[11px] sm:text-xs px-4 py-1.5 ' + (
+        type === 'ok'
+          ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
+          : type === 'error'
+          ? 'bg-red-50 border-red-200 text-red-900'
+          : 'bg-amber-50 border-amber-200 text-amber-900'
+      );
+      text.textContent = message;
+      metaEl.textContent = meta;
+    }
+
+    async function fetchRemoteAedCsv(url) {
+      setBanner('warn', '正在連線讀取官方 AED 資料...');
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 10000);
+      try {
+        const resp = await fetch(url, { signal: controller.signal });
+        clearTimeout(timer);
+        if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+        const buf = await resp.arrayBuffer();
+        const text = decodeArrayBuffer(buf);
+        const { records, skipped } = parseMohwCsvToRecords(text);
+        if (records.length === 0) throw new Error('無有效資料');
+        state.allAeds = records;
+        state.osrmResults.clear();
+        setBanner(
+          'ok',
+          `已載入即時官方 AED 資料（過濾 ${skipped} 筆異常座標）`,
+          `共 ${records.length.toLocaleString()} 筆`
+        );
+        updateAll();
+      } catch (err) {
+        clearTimeout(timer);
+        state.allAeds = BUILTIN_SAMPLE_AEDS.slice();
+        setBanner(
+          'warn',
+          '無法直接從預覽環境連線官方 CSV，先顯示已驗證範例。點右上角「設定 → 匯入 CSV」可載入全台資料。',
+          `範例 ${BUILTIN_SAMPLE_AEDS.length} 筆`
+        );
+        updateAll();
+      }
+    }
+
+    // ---------------------------------------------------------
+    // 5. 篩選、排序與 OSRM 步行推估
+    // ---------------------------------------------------------
+    function getActiveDayAndMinutes() {
+      const day = Number(document.getElementById('daySelect').value);
+      const timeVal = document.getElementById('timeInput').value;
+      const mins = parseTimeToMinutes(timeVal);
+      if (mins === null) {
+        const now = new Date();
+        return { day: now.getDay(), mins: now.getHours() * 60 + now.getMinutes() };
+      }
+      return { day, mins };
+    }
+
+    function computeTop5() {
+      const openOnly = document.getElementById('toggleOpenOnly').checked;
+      const includeUnknown = document.getElementById('toggleIncludeUnknown').checked;
+      const { day, mins } = getActiveDayAndMinutes();
+
+      const enriched = [];
+      for (const aed of state.allAeds) {
+        if (!isValidTaiwanCoord(aed.lat, aed.lng)) continue;
+        const avail = checkAedAvailability(aed, day, mins);
+        if (openOnly) {
+          if (avail.status === 'open') {
+            // 僅明確在開放時間內的 AED 納入候選
+          } else if (avail.status === 'unknown' && includeUnknown) {
+            // 僅在使用者手動勾選時才放行未標示時間的資料
+          } else {
+            continue;
+          }
+        }
+        const straightM = haversineMeters(state.userLat, state.userLng, aed.lat, aed.lng);
+        const key = `${aed.aedId || aed.name}_${aed.lat}_${aed.lng}`;
+        enriched.push({ ...aed, key, avail, straightM });
+      }
+
+      enriched.sort((a, b) => a.straightM - b.straightM);
+      state.top5 = enriched.slice(0, 5);
+    }
+
+    async function fetchOsrmForTop5() {
+      const osrmStatusEl = document.getElementById('osrmStatus');
+      if (state.top5.length === 0) {
+        osrmStatusEl.textContent = '無符合條件的 AED';
+        return;
+      }
+
+      osrmStatusEl.textContent = 'OSRM 步行時間計算中...';
+      const uLat = state.userLat.toFixed(5);
+      const uLng = state.userLng.toFixed(5);
+
+      const tasks = state.top5.map(async (item) => {
+        const cacheKey = `${uLat},${uLng}->${item.lat},${item.lng}`;
+        if (state.osrmCache.has(cacheKey)) {
+          state.osrmResults.set(item.key, state.osrmCache.get(cacheKey));
+          return;
+        }
+        const url = `https://router.project-osrm.org/route/v1/foot/${state.userLng},${state.userLat};${item.lng},${item.lat}?overview=false`;
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 7000);
+        try {
+          const resp = await fetch(url, { signal: controller.signal });
+          clearTimeout(timer);
+          if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+          const data = await resp.json();
+          if (data.code !== 'Ok' || !data.routes || !data.routes[0]) {
+            throw new Error('找不到路線');
+          }
+          const route = data.routes[0];
+          const res = {
+            status: 'ok',
+            distanceM: route.distance,
+            durationS: route.duration
+          };
+          state.osrmCache.set(cacheKey, res);
+          state.osrmResults.set(item.key, res);
+        } catch (e) {
+          clearTimeout(timer);
+          state.osrmResults.set(item.key, { status: 'error' });
+        }
+      });
+
+      await Promise.all(tasks);
+
+      const okCount = state.top5.filter(item => state.osrmResults.get(item.key)?.status === 'ok').length;
+      if (okCount === state.top5.length) {
+        osrmStatusEl.textContent = '已完成 OSRM 步行推估';
+      } else if (okCount > 0) {
+        osrmStatusEl.textContent = `部分推估成功 (${okCount}/${state.top5.length})`;
+      } else {
+        osrmStatusEl.textContent = '無法連線 OSRM，僅顯示直線距離';
+      }
+
+      renderList();
+    }
+
+    // ---------------------------------------------------------
+    // 6. 渲染加大重點版卡片列表
+    // ---------------------------------------------------------
+    function renderList() {
+      const container = document.getElementById('aedList');
+      document.getElementById('resultCountBadge').textContent = state.top5.length;
+
+      if (state.top5.length === 0) {
+        container.innerHTML = `
+          <div class="bg-white rounded-2xl border border-slate-200 p-8 text-center space-y-2 shadow-sm">
+            <div class="text-base font-bold text-slate-800">目前時段沒有明確開放中的 AED</div>
+            <p class="text-xs sm:text-sm text-slate-500">可點右上角「設定」調整判斷時間或匯入完整官方 CSV。</p>
+          </div>
+        `;
+        return;
+      }
+
+      container.innerHTML = state.top5.map((aed, idx) => {
+        const osrm = state.osrmResults.get(aed.key);
+        const nav = getNativeNavUrl(aed);
+        const gmapsUrl = getGoogleMapsUrl(aed);
+
+        let badgeClass = 'bg-emerald-100 text-emerald-800';
+        if (aed.avail.status === 'closed') badgeClass = 'bg-red-100 text-red-800';
+        if (aed.avail.status === 'unknown') badgeClass = 'bg-amber-100 text-amber-800';
+
+        // 步行分鐘數大按鈕內容
+        let walkHeroHtml = '';
+        if (osrm?.status === 'ok') {
+          const mins = formatWalkMinutes(osrm.durationS);
+          walkHeroHtml = `
+            <div class="flex items-baseline gap-1.5">
+              <span class="text-sm font-semibold text-blue-700">步行</span>
+              <span class="text-3xl sm:text-4xl font-extrabold text-blue-700 tracking-tight tabular-nums leading-none">${mins}</span>
+              <span class="text-base font-bold text-blue-700">分鐘</span>
+            </div>
+            <div class="text-xs sm:text-sm font-semibold text-blue-900/80 tabular-nums mt-1">
+              導航 ${formatDist(osrm.distanceM)}
+            </div>
+          `;
+        } else if (osrm?.status === 'error') {
+          walkHeroHtml = `
+            <div class="flex items-baseline gap-1.5">
+              <span class="text-sm font-semibold text-slate-600">直線</span>
+              <span class="text-2xl sm:text-3xl font-extrabold text-slate-800 tracking-tight tabular-nums leading-none">${formatDist(aed.straightM)}</span>
+            </div>
+            <div class="text-xs text-amber-700 font-medium mt-1">OSRM 暫無法推估步行時間</div>
+          `;
+        } else {
+          walkHeroHtml = `
+            <div class="flex items-center gap-2 text-blue-700 font-bold text-lg">
+              <span class="inline-block w-4 h-4 border-2 border-blue-600 border-t-transparent rounded-full animate-spin"></span>
+              推估中...
+            </div>
+            <div class="text-xs text-slate-500 mt-1 tabular-nums">直線 ${formatDist(aed.straightM)}</div>
+          `;
+        }
+
+        const telClean = (aed.phone || '').replace(/[^\d+#*()-]/g, '');
+
+        return `
+          <article class="bg-white rounded-2xl border ${idx === 0 ? 'border-red-300 ring-2 ring-red-500/15 shadow-md' : 'border-slate-200 shadow-sm'} p-4 sm:p-5 space-y-3.5">
+            <!-- 場所名稱與開放狀態 -->
+            <div class="flex items-start gap-3">
+              <div class="w-8 h-8 rounded-full flex items-center justify-center text-sm font-extrabold shrink-0 ${
+                idx === 0 ? 'bg-red-600 text-white shadow-sm' : 'bg-slate-800 text-white'
+              }">
+                ${idx + 1}
+              </div>
+              <div class="flex-1 min-w-0">
+                <div class="flex flex-wrap items-start justify-between gap-2">
+                  <h2 class="text-base sm:text-lg font-extrabold text-slate-900 leading-snug">${escapeHtml(aed.name)}</h2>
+                  <span class="shrink-0 text-xs font-semibold px-2.5 py-0.5 rounded-full ${badgeClass}">
+                    ${escapeHtml(aed.avail.label)}
+                  </span>
+                </div>
+                <p class="text-xs sm:text-sm text-slate-600 mt-1">
+                  ${escapeHtml(aed.location || '')}${aed.description && aed.description !== aed.location ? ` · ${escapeHtml(aed.description)}` : ''}
+                </p>
+              </div>
+            </div>
+
+            <!-- 重點區：超大步行分鐘數 + 超大開始導航按鈕 -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <a href="${escapeHtml(nav.url)}"
+                class="flex flex-col items-center justify-center rounded-2xl bg-blue-50 hover:bg-blue-100 active:bg-blue-200 border-2 border-blue-200 px-4 py-3.5 transition text-center">
+                ${walkHeroHtml}
+              </a>
+
+              <a href="${escapeHtml(nav.url)}"
+                class="flex items-center justify-center gap-2.5 rounded-2xl bg-red-600 hover:bg-red-700 active:bg-red-800 text-white px-5 py-4 sm:py-3.5 shadow-md transition text-xl sm:text-2xl font-extrabold tracking-wide">
+                <svg class="w-6 h-6 sm:w-7 sm:h-7 shrink-0" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M12 19l9-7-9-7v14z"/>
+                </svg>
+                ${escapeHtml(nav.label)}
+              </a>
+            </div>
+
+            <!-- 次要資訊列 -->
+            <div class="flex flex-wrap items-center justify-between gap-2 pt-1 text-xs text-slate-500 border-t border-slate-100">
+              <span class="tabular-nums">直線距離 ${formatDist(aed.straightM)}</span>
+              <div class="flex items-center gap-3">
+                <a href="${escapeHtml(gmapsUrl)}" target="_blank" rel="noopener noreferrer" class="hover:text-slate-900 underline decoration-slate-300">
+                  Google 地圖備用
+                </a>
+                ${telClean ? `<a href="tel:${escapeHtml(telClean)}" class="font-medium text-slate-700 hover:text-slate-900 underline decoration-slate-300">${escapeHtml(aed.phone)}</a>` : ''}
+              </div>
+            </div>
+          </article>
+        `;
+      }).join('');
+    }
+
+    function updateAll() {
+      document.getElementById('userCoordDisplay').textContent =
+        `${state.locationLabel} (${state.userLat.toFixed(4)}, ${state.userLng.toFixed(4)})`;
+      computeTop5();
+      renderList();
+      fetchOsrmForTop5();
+    }
+
+    // ---------------------------------------------------------
+    // 7. 取得瀏覽器 Geolocation
+    // ---------------------------------------------------------
+    function locateUser() {
+      if (!navigator.geolocation) {
+        showToast('此瀏覽器不支援定位，改用三峽預設點');
+        updateAll();
+        return;
+      }
+      document.getElementById('userCoordDisplay').textContent = '取得 GPS 定位中...';
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          state.userLat = pos.coords.latitude;
+          state.userLng = pos.coords.longitude;
+          state.locationLabel = `GPS ±${Math.round(pos.coords.accuracy)}m`;
+          showToast('已更新目前位置');
+          updateAll();
+        },
+        () => {
+          state.locationLabel = '三峽區預設點';
+          showToast('無法取得定位權限，暫以三峽區為基準點');
+          updateAll();
+        },
+        { enableHighAccuracy: true, timeout: 8000, maximumAge: 60000 }
+      );
+    }
+
+    // ---------------------------------------------------------
+    // 8. 事件綁定與啟動
+    // ---------------------------------------------------------
+    function syncNowTimeInputs() {
+      const now = new Date();
+      document.getElementById('daySelect').value = String(now.getDay());
+      const hh = String(now.getHours()).padStart(2, '0');
+      const mm = String(now.getMinutes()).padStart(2, '0');
+      document.getElementById('timeInput').value = `${hh}:${mm}`;
+    }
+
+    window.addEventListener('DOMContentLoaded', () => {
+      syncNowTimeInputs();
+
+      document.getElementById('btnLocate').addEventListener('click', locateUser);
+      document.getElementById('btnSettings').addEventListener('click', () => {
+        document.getElementById('settingsPanel').classList.toggle('hidden');
+      });
+
+      document.getElementById('btnFetchUrl').addEventListener('click', () => {
+        const url = document.getElementById('dataUrlInput').value.trim();
+        if (!url) return showToast('請輸入有效的 CSV 網址');
+        fetchRemoteAedCsv(url);
+      });
+
+      document.getElementById('csvUpload').addEventListener('change', (e) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = () => {
+          try {
+            const text = decodeArrayBuffer(reader.result);
+            const { records, skipped } = parseMohwCsvToRecords(text);
+            if (!records.length) {
+              return showToast('CSV 解析不到有效 AED 座標');
+            }
+            state.allAeds = records;
+            state.osrmResults.clear();
+            setBanner(
+              'ok',
+              `已匯入「${file.name}」（排除 ${skipped} 筆異常座標）`,
+              `共 ${records.length.toLocaleString()} 筆`
+            );
+            showToast(`成功匯入 ${records.length.toLocaleString()} 筆 AED`);
+            document.getElementById('settingsPanel').classList.add('hidden');
+            updateAll();
+          } catch (err) {
+            showToast('讀取檔案失敗，請確認格式');
+          }
+        };
+        reader.readAsArrayBuffer(file);
+      });
+
+      document.getElementById('presetSanxia').addEventListener('click', () => {
+        state.userLat = 24.9396;
+        state.userLng = 121.3675;
+        state.locationLabel = '三峽示範點';
+        updateAll();
+      });
+
+      document.getElementById('presetNeihu').addEventListener('click', () => {
+        state.userLat = 25.0768;
+        state.userLng = 121.5735;
+        state.locationLabel = '內湖示範點';
+        updateAll();
+      });
+
+      document.getElementById('toggleOpenOnly').addEventListener('change', updateAll);
+      document.getElementById('toggleIncludeUnknown').addEventListener('change', updateAll);
+      document.getElementById('daySelect').addEventListener('change', updateAll);
+      document.getElementById('timeInput').addEventListener('change', updateAll);
+      document.getElementById('btnNowTime').addEventListener('click', () => {
+        syncNowTimeInputs();
+        updateAll();
+      });
+
+      locateUser();
+      fetchRemoteAedCsv(document.getElementById('dataUrlInput').value.trim());
+    });
+  </script>
+</body>
+</html>
